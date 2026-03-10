@@ -1,0 +1,27 @@
+---
+task_id: "TASK_ID_PLACEHOLDER"
+task_class: "external"
+done_path: "DONE_PATH_PLACEHOLDER"
+created_at: "TIMESTAMP_PLACEHOLDER"
+---
+
+## Objective
+
+DESCRIPTION_PLACEHOLDER
+
+## Completion Protocol
+
+When fully done, write this exact JSON to `DONE_PATH_PLACEHOLDER`:
+
+```json
+{
+  "taskId": "TASK_ID_PLACEHOLDER",
+  "status": "completed",
+  "summary": "<brief summary of what was done>",
+  "completedAt": "<ISO 8601 timestamp>"
+}
+```
+
+If the task fails, use `"status": "failed"` and include an `"error"` field.
+
+Do not exit after writing the signal. Wait for the next task.

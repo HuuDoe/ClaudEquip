@@ -1,0 +1,5 @@
+{
+  "name": "claudequip",
+  "version": "0.1.0",
+  "description": "Persistent external CLI workers for Claude Code — dispatch tasks to long-lived tmux sessions with event-driven completion signals"
+}

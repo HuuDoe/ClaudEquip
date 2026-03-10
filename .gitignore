@@ -1,0 +1,16 @@
+# OMC runtime state
+.omc/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Node (future)
+node_modules/

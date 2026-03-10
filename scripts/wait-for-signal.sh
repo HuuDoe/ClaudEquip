@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# wait-for-signal.sh — Block until a worker writes a .done.json completion signal.
+#
+# Usage:
+#   wait-for-signal.sh [task-id] [timeout-seconds]
+#
+# If task-id is omitted, reads from .switchboard/state/last-task-id.
+# Platform-adaptive: inotifywait (Linux) → fswatch (macOS) → node fs.watch (fallback).
+# Race condition fix: checks for existing done file BEFORE starting watcher.
+
+set -euo pipefail
+
+# Resolve paths
+PROJECT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+SWITCHBOARD_DIR="$PROJECT_ROOT/.switchboard"
+SIGNALS_DIR="$SWITCHBOARD_DIR/signals"
+STATE_DIR="$SWITCHBOARD_DIR/state"
+
+# Read task ID (from argument or last-task-id file)
+TASK_ID="${1:-}"
+if [ -z "$TASK_ID" ]; then
+  LAST_ID_FILE="$STATE_DIR/last-task-id"
+  if [ -f "$LAST_ID_FILE" ]; then
+    TASK_ID="$(cat "$LAST_ID_FILE")"
+  else
+    echo "ERROR: No task ID provided and no last-task-id found." >&2
+    echo "Usage: wait-for-signal.sh [task-id] [timeout-seconds]" >&2
+    exit 1
+  fi
+fi
+
+TIMEOUT="${2:-600}"
+DONE_FILE="$SIGNALS_DIR/${TASK_ID}.done.json"
+
+# Ensure signals directory exists
+mkdir -p "$SIGNALS_DIR"
+
+# ── Race condition fix: check BEFORE watching ────────────────────────────────
+
+if [ -f "$DONE_FILE" ]; then
+  cat "$DONE_FILE"
+  exit 0
+fi
+
+# ── Platform-adaptive event-driven wait ──────────────────────────────────────
+
+echo "Waiting for $TASK_ID completion (timeout: ${TIMEOUT}s)..." >&2
+
+if command -v inotifywait &>/dev/null; then
+  # Linux: inotifywait is most efficient
+  # Loop because inotifywait may fire for other files in the directory
+  DEADLINE=$((SECONDS + TIMEOUT))
+  while [ "$SECONDS" -lt "$DEADLINE" ]; do
+    REMAINING=$((DEADLINE - SECONDS))
+    [ "$REMAINING" -le 0 ] && break
+    # Check again in case it appeared between our check and inotifywait start
+    if [ -f "$DONE_FILE" ]; then
+      cat "$DONE_FILE"
+      exit 0
+    fi
+    inotifywait -q -t "$REMAINING" -e create -e moved_to "$SIGNALS_DIR" &>/dev/null || true
+    if [ -f "$DONE_FILE" ]; then
+      cat "$DONE_FILE"
+      exit 0
+    fi
+  done
+
+elif command -v fswatch &>/dev/null; then
+  # macOS: fswatch
+  DEADLINE=$((SECONDS + TIMEOUT))
+  while [ "$SECONDS" -lt "$DEADLINE" ]; do
+    if [ -f "$DONE_FILE" ]; then
+      cat "$DONE_FILE"
+      exit 0
+    fi
+    REMAINING=$((DEADLINE - SECONDS))
+    [ "$REMAINING" -le 0 ] && break
+    timeout "$REMAINING" fswatch -1 "$SIGNALS_DIR" &>/dev/null || true
+    if [ -f "$DONE_FILE" ]; then
+      cat "$DONE_FILE"
+      exit 0
+    fi
+  done
+
+else
+  # Universal fallback: node fs.watch
+  # All variable values passed via environment to avoid shell injection
+  DONE_FILE_ENV="$DONE_FILE" \
+  SIGNALS_DIR_ENV="$SIGNALS_DIR" \
+  TASK_ID_ENV="$TASK_ID" \
+  TIMEOUT_ENV="$TIMEOUT" \
+  node -e '
+    const fs = require("fs");
+    const doneFile = process.env.DONE_FILE_ENV;
+    const signalsDir = process.env.SIGNALS_DIR_ENV;
+    const taskId = process.env.TASK_ID_ENV;
+    const timeout = parseInt(process.env.TIMEOUT_ENV, 10) * 1000;
+
+    if (fs.existsSync(doneFile)) {
+      process.stdout.write(fs.readFileSync(doneFile, "utf8"));
+      process.exit(0);
+    }
+
+    const watcher = fs.watch(signalsDir, (eventType, filename) => {
+      if (filename === taskId + ".done.json" && fs.existsSync(doneFile)) {
+        watcher.close();
+        clearTimeout(timer);
+        process.stdout.write(fs.readFileSync(doneFile, "utf8"));
+        process.exit(0);
+      }
+    });
+
+    const timer = setTimeout(() => {
+      watcher.close();
+      process.exit(1);
+    }, timeout);
+  '
+
+  # If node exited with 0, it already printed the result
+  if [ $? -eq 0 ]; then
+    exit 0
+  fi
+fi
+
+# ── Timeout ──────────────────────────────────────────────────────────────────
+
+# Final check in case signal arrived right at deadline
+if [ -f "$DONE_FILE" ]; then
+  cat "$DONE_FILE"
+  exit 0
+fi
+
+echo "{\"taskId\":\"${TASK_ID}\",\"status\":\"timeout\",\"error\":\"Timed out after ${TIMEOUT}s\"}" >&2
+exit 1
