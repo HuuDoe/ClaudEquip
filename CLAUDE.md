@@ -1,54 +1,78 @@
-# ClaudEquip — Persistent External CLI Workers for Claude Code
+# ClaudEquip Switchboard
 
 ## What This Is
 
-ClaudEquip is a Claude Code plugin that keeps external CLI workers (Codex, Claude, Gemini, any binary) alive across tasks. It uses filesystem-signal communication to dispatch work and detect completion without polling.
+**ClaudEquip Switchboard** is a universal orchestrator plugin for AI coding agents. It keeps external CLI workers (Codex, Claude CLI, Gemini, any binary) alive across tasks, routes work by intent, and enables leader + persistent coworker collaboration via filesystem-signal communication.
 
-This capability does not exist in any official Claude Code plugin.
+- **External name:** ClaudEquip Switchboard
+- **Code name:** `switchboard`
+- **Config dir:** `.switchboard/`
+- **Plugin namespace:** `claudequip` (e.g., `/claudequip:dispatch`)
 
 ## Project Status
 
-- **Phase:** Phase 1 scaffold built. Core dispatch flow implemented (7 files).
-- **Read first:** `HANDOFF.md` — complete context from the ZeroKit-dev research phase.
-- **PRD:** `SWITCHBOARD-PRD.md` — full product requirements with 4 implementation phases.
+- **Phase 1 scaffold built.** Core dispatch flow implemented (7 files, committed).
+- **Canonical plan:** `SWITCHBOARD-PRD.md` — full PRD with 4 implementation phases.
+- **Background:** `HANDOFF.md` — context from ZeroKit-dev research phase.
 
-## Key Directories
+### Phase 1 Files (in place)
 
-- `HANDOFF.md` — full handoff document with architecture, security findings, lessons learned
-- `reference/zerokit-artifacts/` — source files to port (push-task.sh, worker.js, signal-parser.ts, planning docs)
-- `Previous works/` — earlier research documents (background reading, not actionable)
-- Official plugin examples at `/home/diabel/Desktop/myClaude/claude-code/plugins/` — study `ralph-wiggum` and `feature-dev` first
+```
+.claude-plugin/plugin.json       # Plugin manifest (Claude Code + Copilot CLI)
+commands/dispatch.md             # /claudequip:dispatch <task>
+scripts/dispatch.sh              # Task creation + delivery (security-hardened)
+scripts/worker.sh                # Start/manage persistent worker (tmux)
+scripts/wait-for-signal.sh       # Event-driven completion wait (inotifywait/fswatch/node)
+templates/task.md.tmpl           # Task file template with YAML frontmatter
+templates/config.json.tmpl       # Default provider config
+```
+
+### What's Next (Phase 2-4)
+
+- Phase 2: Setup skill, routing logic, status/stop commands
+- Phase 3: Copilot CLI smoke test + cross-platform fixes
+- Phase 4: Stop hook for persistence enforcement
+
+## Platform Compatibility
+
+| Feature | Claude Code | Copilot CLI | Codex CLI |
+|---------|------------|-------------|-----------|
+| `plugin.json` | Yes | Yes | No |
+| Skills (`.md`) | Yes | Yes | Yes (`~/.codex/skills/`) |
+| Agents (`.md`) | Yes | Yes | Yes (inside skills) |
+| Commands | Yes | Yes (subset) | No |
+| Hooks | Yes | Yes (different events) | No |
+| MCP | Yes | Yes | Yes (`codex mcp`) |
+
+All three platforms support skills/agents. Codex lacks plugin.json, hooks, and commands -- the adaptation layer is for those, not for skills.
 
 ## Architecture Constraints
 
-1. **No TypeScript build step for v1** — markdown + bash only. Official plugins prove it works.
-2. **Event-driven signals** — `inotifywait` (Linux) → `fswatch` (macOS) → `node fs.watch` (fallback). No polling.
-3. **Focused scope** — persistent-worker plugin only, not an orchestration framework.
-4. **1 hook max for v1** — Stop hook for persistence loop (ralph-wiggum pattern). Not 11 hooks.
-5. **No MCP server for v1** — `` !`command` `` syntax in commands covers dispatch/status/wait.
-6. **Shell is the trust boundary** — make shell scripts safe before adding layers on top.
+1. **Bash + markdown only for v1** -- no TypeScript build step.
+2. **Event-driven signals** -- `inotifywait` (Linux) / `fswatch` (macOS) / `node fs.watch` (fallback). No polling.
+3. **Focused scope** -- persistent-worker plugin, not an orchestration framework.
+4. **1 hook max for v1** -- Stop hook for persistence (Phase 4). Not 11 hooks.
+5. **No MCP server for v1** -- commands cover dispatch/status/wait.
+6. **Shell is the trust boundary** -- make shell scripts safe before adding layers.
 
-## Security Requirements (from 4-agent review)
+## Security Requirements (non-negotiable)
 
-These MUST be fixed in any ported code:
-1. `push-task.sh` shell injection — use `process.env.*` not string interpolation in `node -e`
-2. TOCTOU race in task ID — use `set -o noclobber`
-3. Sandbox bypass — make `--dangerously-bypass-approvals-and-sandbox` configurable, not hardcoded
-4. Signals directory — `chmod 0700`, add nonce for integrity
-5. Temp file cleanup — `trap cleanup EXIT`
+These MUST be implemented in all scripts:
 
-## 5-File MVP Target → Phase 1 (Built)
+1. **No shell injection** -- `printf '%s'` or `process.env.*`, never string interpolation
+2. **Atomic task IDs** -- `set -o noclobber` with redirect, not check-then-create
+3. **Configurable sandbox** -- `.switchboard/config.json` safety block, not hardcoded flags
+4. **Signals directory integrity** -- `chmod 0700`, `umask 077`
+5. **Temp file cleanup** -- `trap 'rm -f "$TMPFILES"' EXIT` in every script
+6. **No hardcoded binaries** -- all CLIs configurable, validated with `command -v`
 
-```
-claudequip/
-├── .claude-plugin/plugin.json       # Plugin entry point
-├── commands/dispatch.md             # /dispatch <task> — core user action
-├── scripts/dispatch.sh              # Task creation + delivery (security-hardened)
-├── scripts/worker.sh                # Start/manage persistent worker (any CLI)
-├── scripts/wait-for-signal.sh       # Event-driven completion wait (platform-adaptive)
-├── templates/task.md.tmpl           # Task file template with YAML frontmatter
-└── templates/config.json.tmpl       # Default provider config
-```
+## Key References
+
+- `SWITCHBOARD-PRD.md` -- canonical plan, routing tables, file structure, acceptance criteria
+- `HANDOFF.md` -- ZeroKit-dev research, architecture findings, lessons learned
+- `reference/OMC-ARCHITECTURE-MAP.md` -- OMC patterns to port (atomic writes, lock files, heartbeats)
+- `reference/zerokit-artifacts/` -- source files to port (push-task.sh, worker.js, signal-parser.ts)
+- Official plugin examples: `/home/diabel/Desktop/myClaude/claude-code/plugins/`
 
 ## Convention: Build Only What the Platform Doesn't Provide
 

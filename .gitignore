@@ -1,6 +1,12 @@
 # OMC runtime state
 .omc/
 
+# Switchboard runtime state
+.switchboard/
+
+# Codex review artifacts
+.codex-review/
+
 # OS
 .DS_Store
 Thumbs.db
