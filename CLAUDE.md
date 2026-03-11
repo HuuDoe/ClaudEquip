@@ -12,8 +12,8 @@
 ## Project Status
 
 - **Phase 1 scaffold built.** Core dispatch flow implemented (7 files, committed).
-- **Canonical plan:** `SWITCHBOARD-PRD.md` — full PRD with 4 implementation phases.
-- **Background:** `HANDOFF.md` — context from ZeroKit-dev research phase.
+- **Canonical plan:** `docs/SWITCHBOARD-PRD.md` — full PRD with 4 implementation phases.
+- **Background:** `docs/research/HANDOFF.md` — context from ZeroKit-dev research phase.
 
 ### Phase 1 Files (in place)
 
@@ -68,8 +68,8 @@ These MUST be implemented in all scripts:
 
 ## Key References
 
-- `SWITCHBOARD-PRD.md` -- canonical plan, routing tables, file structure, acceptance criteria
-- `HANDOFF.md` -- ZeroKit-dev research, architecture findings, lessons learned
+- `docs/SWITCHBOARD-PRD.md` -- canonical plan, routing tables, file structure, acceptance criteria
+- `docs/research/HANDOFF.md` -- ZeroKit-dev research, architecture findings, lessons learned
 - `reference/OMC-ARCHITECTURE-MAP.md` -- OMC patterns to port (atomic writes, lock files, heartbeats)
 - `reference/zerokit-artifacts/` -- source files to port (push-task.sh, worker.js, signal-parser.ts)
 - Official plugin examples: `/home/diabel/Desktop/myClaude/claude-code/plugins/`
