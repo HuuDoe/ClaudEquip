@@ -71,6 +71,7 @@ These MUST be implemented in all scripts:
 - `docs/SWITCHBOARD-PRD.md` -- canonical plan, routing tables, file structure, acceptance criteria
 - `docs/research/HANDOFF.md` -- ZeroKit-dev research, architecture findings, lessons learned
 - `reference/OMC-ARCHITECTURE-MAP.md` -- OMC patterns to port (atomic writes, lock files, heartbeats)
+- `reference/plugin-api/` -- Claude Code plugin API reference (from official examples)
 - `reference/zerokit-artifacts/` -- source files to port (push-task.sh, worker.js, signal-parser.ts)
 - Official plugin examples: `/home/diabel/Desktop/myClaude/claude-code/plugins/`
 
