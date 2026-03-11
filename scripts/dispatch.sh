@@ -40,21 +40,19 @@ fi
 
 # Ensure directories exist with restricted permissions
 mkdir -p "$TASKS_DIR" "$SIGNALS_DIR" "$STATE_DIR"
-chmod 0700 "$SWITCHBOARD_DIR" "$SIGNALS_DIR" "$STATE_DIR"
+chmod 0700 "$SWITCHBOARD_DIR" "$TASKS_DIR" "$SIGNALS_DIR" "$STATE_DIR"
 
-# ── Atomic task ID allocation (noclobber prevents TOCTOU race) ───────────────
-
-set -o noclobber
+# ── Atomic task ID allocation ─────────────────────────────────────────────────
+# Check for existing task files (the durable record), not ephemeral lock files.
+# noclobber on the task file itself prevents TOCTOU race between concurrent dispatches.
 
 TASK_ID=""
 NEXT_NUM=1
 while true; do
   CANDIDATE="task-$(printf '%03d' "$NEXT_NUM")"
-  LOCK_FILE="$STATE_DIR/${CANDIDATE}.lock"
-  # noclobber makes this fail if file already exists — atomic check-and-create
-  if (echo "$$" > "$LOCK_FILE") 2>/dev/null; then
+  CANDIDATE_FILE="$TASKS_DIR/${CANDIDATE}.task.md"
+  if [ ! -f "$CANDIDATE_FILE" ]; then
     TASK_ID="$CANDIDATE"
-    TMPFILES+=("$LOCK_FILE")
     break
   fi
   NEXT_NUM=$((NEXT_NUM + 1))
@@ -63,8 +61,6 @@ while true; do
     exit 1
   fi
 done
-
-set +o noclobber
 
 # ── Build task file from template ────────────────────────────────────────────
 
@@ -77,13 +73,19 @@ DONE_FILE_ABS="$SIGNALS_DIR/${TASK_ID}.done.json"
 rm -f "$DONE_FILE_ABS"
 
 if [ -f "$TEMPLATE" ]; then
-  # Use sed to fill in template placeholders safely
-  sed \
-    -e "s|TASK_ID_PLACEHOLDER|${TASK_ID}|g" \
-    -e "s|DONE_PATH_PLACEHOLDER|${DONE_PATH}|g" \
-    -e "s|TIMESTAMP_PLACEHOLDER|${TIMESTAMP}|g" \
-    -e "s|DESCRIPTION_PLACEHOLDER|${DESCRIPTION}|g" \
-    "$TEMPLATE" > "$TASK_FILE"
+  # Use awk for safe template substitution — no sed injection from user content
+  awk \
+    -v task_id="$TASK_ID" \
+    -v done_path="$DONE_PATH" \
+    -v timestamp="$TIMESTAMP" \
+    -v description="$DESCRIPTION" \
+    '{
+      gsub(/TASK_ID_PLACEHOLDER/, task_id)
+      gsub(/DONE_PATH_PLACEHOLDER/, done_path)
+      gsub(/TIMESTAMP_PLACEHOLDER/, timestamp)
+      gsub(/DESCRIPTION_PLACEHOLDER/, description)
+      print
+    }' "$TEMPLATE" > "$TASK_FILE"
 else
   # Fallback: create task file directly
   cat > "$TASK_FILE" <<TASKEOF

@@ -36,7 +36,7 @@ trap cleanup EXIT
 # Ensure state directories exist with restricted permissions
 init_dirs() {
   mkdir -p "$SWITCHBOARD_DIR/tasks" "$SWITCHBOARD_DIR/signals" "$STATE_DIR"
-  chmod 0700 "$SWITCHBOARD_DIR" "$SWITCHBOARD_DIR/signals" "$STATE_DIR"
+  chmod 0700 "$SWITCHBOARD_DIR" "$SWITCHBOARD_DIR/tasks" "$SWITCHBOARD_DIR/signals" "$STATE_DIR"
 }
 
 # Read provider config; fall back to defaults if no config
@@ -82,8 +82,9 @@ cmd_start() {
     rm -f "$PANE_FILE"
   fi
 
-  # Build command
-  local cmd="$WORKER_BIN"
+  # Build command — shell-quote the binary to handle paths with spaces
+  local cmd
+  cmd="$(printf '%q' "$WORKER_BIN")"
   if [ -n "$WORKER_FLAGS" ]; then
     cmd="$cmd $WORKER_FLAGS"
   fi
@@ -105,7 +106,7 @@ cmd_start() {
     bash -c "kitty --title 'ClaudEquip Worker ($WORKER_BIN)' \
       --override 'foreground=#FFB347' \
       --override 'background=#1a1200' \
-      -- tmux attach -t $TMUX_SESSION &disown" 2>/dev/null || true
+      -- tmux attach -t \"$TMUX_SESSION\" &disown" 2>/dev/null || true
     echo "Opened worker in kitty window."
   else
     echo "Attach manually: tmux attach -t $TMUX_SESSION"

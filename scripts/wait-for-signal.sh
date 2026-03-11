@@ -30,10 +30,24 @@ if [ -z "$TASK_ID" ]; then
 fi
 
 TIMEOUT="${2:-600}"
+
+# Validate task ID — prevent path traversal
+if [[ "$TASK_ID" =~ [^a-zA-Z0-9._-] ]]; then
+  echo "ERROR: Invalid task ID (contains unsafe characters): $TASK_ID" >&2
+  exit 1
+fi
+
+# Validate timeout is a positive integer
+if ! [[ "$TIMEOUT" =~ ^[0-9]+$ ]] || [ "$TIMEOUT" -eq 0 ]; then
+  echo "ERROR: Timeout must be a positive integer, got: $TIMEOUT" >&2
+  exit 1
+fi
+
 DONE_FILE="$SIGNALS_DIR/${TASK_ID}.done.json"
 
-# Ensure signals directory exists
+# Ensure signals directory exists with restricted permissions
 mkdir -p "$SIGNALS_DIR"
+chmod 0700 "$SIGNALS_DIR"
 
 # ── Race condition fix: check BEFORE watching ────────────────────────────────
 
@@ -130,5 +144,5 @@ if [ -f "$DONE_FILE" ]; then
   exit 0
 fi
 
-echo "{\"taskId\":\"${TASK_ID}\",\"status\":\"timeout\",\"error\":\"Timed out after ${TIMEOUT}s\"}" >&2
+printf '{"taskId":"%s","status":"timeout","error":"Timed out after %ss"}' "$TASK_ID" "$TIMEOUT" >&2
 exit 1
