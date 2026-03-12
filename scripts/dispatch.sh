@@ -46,26 +46,20 @@ chmod 0700 "$SWITCHBOARD_DIR" "$TASKS_DIR" "$SIGNALS_DIR" "$STATE_DIR"
 # Check for existing task files (the durable record), not ephemeral lock files.
 # noclobber on the task file itself prevents TOCTOU race between concurrent dispatches.
 
+set -o noclobber
 TASK_ID=""
-NEXT_NUM=1
-while true; do
+TASK_FILE=""
+for NEXT_NUM in $(seq 1 9999); do
   CANDIDATE="task-$(printf '%03d' "$NEXT_NUM")"
   CANDIDATE_FILE="$TASKS_DIR/${CANDIDATE}.task.md"
-  if [ ! -f "$CANDIDATE_FILE" ]; then
-    TASK_ID="$CANDIDATE"
-    break
-  fi
-  NEXT_NUM=$((NEXT_NUM + 1))
-  if [ "$NEXT_NUM" -gt 9999 ]; then
-    echo "ERROR: Could not allocate task ID (exceeded 9999)" >&2
-    exit 1
-  fi
+  { : > "$CANDIDATE_FILE"; } 2>/dev/null && { TASK_ID="$CANDIDATE"; TASK_FILE="$CANDIDATE_FILE"; break; }
 done
+[ -n "$TASK_ID" ] || { echo "ERROR: Could not allocate task ID (exceeded 9999)" >&2; exit 1; }
+set +o noclobber
 
 # ── Build task file from template ────────────────────────────────────────────
 
 TIMESTAMP="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-TASK_FILE="$TASKS_DIR/${TASK_ID}.task.md"
 DONE_PATH=".switchboard/signals/${TASK_ID}.done.json"
 DONE_FILE_ABS="$SIGNALS_DIR/${TASK_ID}.done.json"
 

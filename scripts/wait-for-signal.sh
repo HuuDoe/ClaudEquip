@@ -45,6 +45,15 @@ fi
 
 DONE_FILE="$SIGNALS_DIR/${TASK_ID}.done.json"
 
+# Verify taskId before accepting — prevents local forgery
+accept_done() {
+  jq -e --arg id "$TASK_ID" '.taskId == $id' "$1" > /dev/null 2>&1 || {
+    echo "ERROR: done.json taskId mismatch or invalid JSON for $TASK_ID" >&2
+    exit 1
+  }
+  cat "$1"
+}
+
 # Ensure signals directory exists with restricted permissions
 mkdir -p "$SIGNALS_DIR"
 chmod 0700 "$SIGNALS_DIR"
@@ -52,7 +61,7 @@ chmod 0700 "$SIGNALS_DIR"
 # ── Race condition fix: check BEFORE watching ────────────────────────────────
 
 if [ -f "$DONE_FILE" ]; then
-  cat "$DONE_FILE"
+  accept_done "$DONE_FILE"
   exit 0
 fi
 
@@ -69,12 +78,12 @@ if command -v inotifywait &>/dev/null; then
     [ "$REMAINING" -le 0 ] && break
     # Check again in case it appeared between our check and inotifywait start
     if [ -f "$DONE_FILE" ]; then
-      cat "$DONE_FILE"
+      accept_done "$DONE_FILE"
       exit 0
     fi
     inotifywait -q -t "$REMAINING" -e create -e moved_to "$SIGNALS_DIR" &>/dev/null || true
     if [ -f "$DONE_FILE" ]; then
-      cat "$DONE_FILE"
+      accept_done "$DONE_FILE"
       exit 0
     fi
   done
@@ -84,14 +93,14 @@ elif command -v fswatch &>/dev/null; then
   DEADLINE=$((SECONDS + TIMEOUT))
   while [ "$SECONDS" -lt "$DEADLINE" ]; do
     if [ -f "$DONE_FILE" ]; then
-      cat "$DONE_FILE"
+      accept_done "$DONE_FILE"
       exit 0
     fi
     REMAINING=$((DEADLINE - SECONDS))
     [ "$REMAINING" -le 0 ] && break
     timeout "$REMAINING" fswatch -1 "$SIGNALS_DIR" &>/dev/null || true
     if [ -f "$DONE_FILE" ]; then
-      cat "$DONE_FILE"
+      accept_done "$DONE_FILE"
       exit 0
     fi
   done
@@ -140,7 +149,7 @@ fi
 
 # Final check in case signal arrived right at deadline
 if [ -f "$DONE_FILE" ]; then
-  cat "$DONE_FILE"
+  accept_done "$DONE_FILE"
   exit 0
 fi
 

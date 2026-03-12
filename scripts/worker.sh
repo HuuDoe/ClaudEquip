@@ -43,11 +43,11 @@ init_dirs() {
 read_config() {
   if [ -f "$CONFIG_FILE" ]; then
     WORKER_BIN="$(jq -r '.provider.binary // "codex"' "$CONFIG_FILE")"
-    WORKER_FLAGS="$(jq -r '(.provider.flags // []) | join(" ")' "$CONFIG_FILE")"
+    readarray -t WORKER_FLAGS_ARRAY < <(jq -r '(.provider.flags // []) | .[]' "$CONFIG_FILE")
     SANDBOX_BYPASS="$(jq -r '.safety.sandbox_bypass // false' "$CONFIG_FILE")"
   else
     WORKER_BIN="codex"
-    WORKER_FLAGS="--full-auto"
+    WORKER_FLAGS_ARRAY=("--full-auto")
     SANDBOX_BYPASS="false"
   fi
 
@@ -82,19 +82,12 @@ cmd_start() {
     rm -f "$PANE_FILE"
   fi
 
-  # Build command — shell-quote the binary to handle paths with spaces
-  local cmd
-  cmd="$(printf '%q' "$WORKER_BIN")"
-  if [ -n "$WORKER_FLAGS" ]; then
-    cmd="$cmd $WORKER_FLAGS"
-  fi
-
   # Kill stale tmux session if it exists
   tmux kill-session -t "$TMUX_SESSION" 2>/dev/null || true
 
   # Create new detached tmux session running the worker
   tmux new-session -d -s "$TMUX_SESSION" -c "$PROJECT_ROOT" \
-    -- bash -c "$cmd; echo '[worker exited — press any key]'; read"
+    -- bash -c '"$@"; echo "[worker exited — press any key]"; read' _ "$WORKER_BIN" "${WORKER_FLAGS_ARRAY[@]}"
 
   # Capture the pane ID
   local pane_id
