@@ -115,6 +115,7 @@ fi
 
 # Save last task ID for wait-for-signal.sh to pick up
 printf '%s' "$TASK_ID" > "$STATE_DIR/last-task-id"
+printf '%s' "$TASK_FILE" > "$STATE_DIR/last-task-file"
 
 # ── Auto-start worker if not running ────────────────────────────────────────
 

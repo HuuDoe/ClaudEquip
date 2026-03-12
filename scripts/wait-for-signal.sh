@@ -15,6 +15,8 @@ PROJECT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 SWITCHBOARD_DIR="$PROJECT_ROOT/.switchboard"
 SIGNALS_DIR="$SWITCHBOARD_DIR/signals"
 STATE_DIR="$SWITCHBOARD_DIR/state"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PANE_FILE="$STATE_DIR/pane-id.txt"
 
 # Read task ID (from argument or last-task-id file)
 TASK_ID="${1:-}"
@@ -27,6 +29,11 @@ if [ -z "$TASK_ID" ]; then
     echo "Usage: wait-for-signal.sh [task-id] [timeout-seconds]" >&2
     exit 1
   fi
+fi
+
+TASK_FILE=""
+if [ -f "$STATE_DIR/last-task-file" ]; then
+  TASK_FILE="$(cat "$STATE_DIR/last-task-file")"
 fi
 
 TIMEOUT="${2:-600}"
@@ -54,6 +61,19 @@ accept_done() {
   cat "$1"
 }
 
+# Watchdog: check if worker pane is alive
+pane_alive_check() {
+  [ -f "$PANE_FILE" ] || return 1
+  tmux display-message -t "$(cat "$PANE_FILE")" -p '#{pane_id}' 2>/dev/null | grep -q '^%'
+}
+
+# Restart worker and re-deliver pending task
+restart_worker() {
+  echo "WARNING: Worker died mid-task. Restarting..." >&2
+  bash "$SCRIPT_DIR/worker.sh" start
+  [ -n "$TASK_FILE" ] && [ -f "$TASK_FILE" ] && bash "$SCRIPT_DIR/worker.sh" send "$TASK_FILE"
+}
+
 # Ensure signals directory exists with restricted permissions
 mkdir -p "$SIGNALS_DIR"
 chmod 0700 "$SIGNALS_DIR"
@@ -76,16 +96,17 @@ if command -v inotifywait &>/dev/null; then
   while [ "$SECONDS" -lt "$DEADLINE" ]; do
     REMAINING=$((DEADLINE - SECONDS))
     [ "$REMAINING" -le 0 ] && break
-    # Check again in case it appeared between our check and inotifywait start
     if [ -f "$DONE_FILE" ]; then
       accept_done "$DONE_FILE"
       exit 0
     fi
-    inotifywait -q -t "$REMAINING" -e create -e moved_to "$SIGNALS_DIR" &>/dev/null || true
+    INTERVAL=$(( REMAINING < 30 ? REMAINING : 30 ))
+    inotifywait -q -t "$INTERVAL" -e create -e moved_to "$SIGNALS_DIR" &>/dev/null || true
     if [ -f "$DONE_FILE" ]; then
       accept_done "$DONE_FILE"
       exit 0
     fi
+    pane_alive_check || restart_worker
   done
 
 elif command -v fswatch &>/dev/null; then
@@ -103,6 +124,7 @@ elif command -v fswatch &>/dev/null; then
       accept_done "$DONE_FILE"
       exit 0
     fi
+    pane_alive_check || restart_worker
   done
 
 else
