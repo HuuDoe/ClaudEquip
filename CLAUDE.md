@@ -40,11 +40,11 @@ templates/config.json.tmpl       # Default provider config
 | `plugin.json` | Yes | Yes | No |
 | Skills (`.md`) | Yes | Yes | Yes (`~/.codex/skills/`) |
 | Agents (`.md`) | Yes | Yes | Yes (inside skills) |
-| Commands | Yes | Yes (subset) | No |
-| Hooks | Yes | Yes (different events) | No |
+| Commands | Yes | Yes (subset) | Yes (native slash commands) |
+| Hooks | Yes | Yes (different events) | Limited (sessionStart/stop only) |
 | MCP | Yes | Yes | Yes (`codex mcp`) |
 
-All three platforms support skills/agents. Codex lacks plugin.json, hooks, and commands -- the adaptation layer is for those, not for skills.
+Primary targets: Claude Code + Copilot CLI. Codex is low-priority. Codex lacks plugin.json auto-load — cross-platform adaptation (commands → skills) is a planned Phase 3 task, not yet built.
 
 ## Architecture Constraints
 

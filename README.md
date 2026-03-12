@@ -103,14 +103,17 @@ cp templates/config.json.tmpl .switchboard/config.json
 
 ## Platform Support
 
+**Primary targets:** Claude Code and GitHub Copilot CLI. Codex CLI is a secondary target.
+
 | Feature | Claude Code | Copilot CLI | Codex CLI |
 |---------|------------|-------------|-----------|
 | Plugin auto-load | Yes | Yes | No |
-| Slash commands | Yes | Yes | No |
-| Skills/Agents | Yes | Yes | Yes |
-| Hooks | Yes | Yes (different events) | No |
+| Slash commands | Yes | Yes | Yes (native) |
+| Skills/Agents | Yes | Yes | Yes (`~/.codex/skills/`) |
+| Hooks | Yes | Yes (different events) | Limited (sessionStart/stop) |
+| MCP | Yes | Yes | Yes |
 
-Codex CLI uses skills (`~/.codex/skills/`) — an adapter layer bridges the gaps for hooks and commands.
+Codex does not auto-load `plugin.json` — cross-platform support for Codex means manually adapting commands to skills. This is a planned Phase 3 task.
 
 ## Security
 
